@@ -75,7 +75,9 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         generationJob = viewModelScope.launch {
-            val puzzle = SudokuEngine.generatePuzzle(size)
+            val wins = getWinCount(size)
+            val targetHoles = (targetConfig.holesToDig + wins).coerceAtMost(targetConfig.maxHolesToDig)
+            val puzzle = SudokuEngine.generatePuzzle(size, targetHoles)
             _uiState.value = SudokuUiState(
                 config = puzzle.config,
                 cells = puzzle.cells,
@@ -146,6 +148,9 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
             )
             val conflicts = SudokuEngine.findConflicts(state.config, newCells)
             val solved = SudokuEngine.isSolved(state.config, newCells)
+            if (solved && !state.isSolved) {
+                incrementWinCount(state.config.size)
+            }
 
             _uiState.update {
                 it.copy(
@@ -220,6 +225,9 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
         )
         val conflicts = SudokuEngine.findConflicts(state.config, newCells)
         val solved = SudokuEngine.isSolved(state.config, newCells)
+        if (solved && !state.isSolved) {
+            incrementWinCount(state.config.size)
+        }
 
         _uiState.update {
             it.copy(
@@ -364,9 +372,18 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun getWinCount(size: Int): Int =
+        prefs.getInt("$KEY_WIN_COUNT_PREFIX$size", 0)
+
+    private fun incrementWinCount(size: Int) {
+        val next = getWinCount(size) + 1
+        prefs.edit().putInt("$KEY_WIN_COUNT_PREFIX$size", next).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "kids_sudoku_prefs"
         private const val KEY_SAVED_STATE = "saved_game_v2"
+        private const val KEY_WIN_COUNT_PREFIX = "win_count_"
         private const val MAX_UNDO_HISTORY = 120
     }
 }

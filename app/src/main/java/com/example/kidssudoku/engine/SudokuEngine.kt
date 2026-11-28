@@ -22,18 +22,19 @@ data class GridConfig(
     val boxRows: Int,
     val boxCols: Int,
     val hasBoxes: Boolean,
-    val holesToDig: Int
+    val holesToDig: Int,
+    val maxHolesToDig: Int
 ) {
     companion object {
         val ALL_SIZES = listOf(4, 5, 6, 7, 8, 9)
 
         fun of(size: Int): GridConfig = when (size) {
-            4 -> GridConfig(size = 4, boxRows = 2, boxCols = 2, hasBoxes = true, holesToDig = 6)
-            5 -> GridConfig(size = 5, boxRows = 0, boxCols = 0, hasBoxes = false, holesToDig = 10)
-            6 -> GridConfig(size = 6, boxRows = 2, boxCols = 3, hasBoxes = true, holesToDig = 16)
-            7 -> GridConfig(size = 7, boxRows = 0, boxCols = 0, hasBoxes = false, holesToDig = 22)
-            8 -> GridConfig(size = 8, boxRows = 2, boxCols = 4, hasBoxes = true, holesToDig = 29)
-            9 -> GridConfig(size = 9, boxRows = 3, boxCols = 3, hasBoxes = true, holesToDig = 38)
+            4 -> GridConfig(size = 4, boxRows = 2, boxCols = 2, hasBoxes = true, holesToDig = 5, maxHolesToDig = 10)
+            5 -> GridConfig(size = 5, boxRows = 0, boxCols = 0, hasBoxes = false, holesToDig = 9, maxHolesToDig = 15)
+            6 -> GridConfig(size = 6, boxRows = 2, boxCols = 3, hasBoxes = true, holesToDig = 14, maxHolesToDig = 22)
+            7 -> GridConfig(size = 7, boxRows = 0, boxCols = 0, hasBoxes = false, holesToDig = 19, maxHolesToDig = 29)
+            8 -> GridConfig(size = 8, boxRows = 2, boxCols = 4, hasBoxes = true, holesToDig = 25, maxHolesToDig = 37)
+            9 -> GridConfig(size = 9, boxRows = 3, boxCols = 3, hasBoxes = true, holesToDig = 32, maxHolesToDig = 48)
             else -> throw IllegalArgumentException("不支持的棋盘尺寸: $size")
         }
     }
@@ -67,9 +68,15 @@ object SudokuEngine {
 
     /**
      * 在 Dispatchers.Default 中异步生成唯一解题目并保留完整终盘答案
+     *
+     * @param targetHoles 目标挖空数（用于无感渐进难度，默认取基础难度）
      */
-    suspend fun generatePuzzle(size: Int): SudokuPuzzle = withContext(Dispatchers.Default) {
+    suspend fun generatePuzzle(
+        size: Int,
+        targetHoles: Int = GridConfig.of(size).holesToDig
+    ): SudokuPuzzle = withContext(Dispatchers.Default) {
         val config = GridConfig.of(size)
+        val clampedHoles = targetHoles.coerceIn(config.holesToDig, config.maxHolesToDig)
         val total = size * size
         val solution = IntArray(total)
 
@@ -81,7 +88,7 @@ object SudokuEngine {
 
         for (pos in positions) {
             coroutineContext.ensureActive()
-            if (dugCount >= config.holesToDig) break
+            if (dugCount >= clampedHoles) break
 
             val backup = puzzle[pos]
             puzzle[pos] = 0
