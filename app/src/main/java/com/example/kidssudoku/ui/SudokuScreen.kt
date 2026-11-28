@@ -116,6 +116,15 @@ fun SudokuScreen(viewModel: SudokuViewModel) {
                 onNewGame = { viewModel.startNewGame(uiState.config.size) }
             )
 
+            Spacer(modifier = Modifier.height(6.dp))
+
+            StatsStrip(
+                size = uiState.config.size,
+                currentLevel = uiState.currentLevel,
+                totalWins = uiState.totalWins,
+                totalScore = uiState.totalScore
+            )
+
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -162,9 +171,49 @@ fun SudokuScreen(viewModel: SudokuViewModel) {
             exit = fadeOut(tween(200))
         ) {
             VictoryOverlay(
+                earnedScore = uiState.config.size * 10,
+                totalScore = uiState.totalScore,
+                totalWins = uiState.totalWins,
                 onPlayAgain = { viewModel.startNewGame(uiState.config.size) }
             )
         }
+    }
+}
+
+@Composable
+private fun StatsStrip(
+    size: Int,
+    currentLevel: Int,
+    totalWins: Int,
+    totalScore: Int
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(SudokuPalette.ChipIdle.copy(alpha = 0.65f))
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "${size}×${size} 第 $currentLevel 关",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = SudokuPalette.TextFixed
+        )
+        Text(
+            text = "已赢 $totalWins 关",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = SudokuPalette.TextNote
+        )
+        Text(
+            text = "总分 $totalScore",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = SudokuPalette.AccentChip
+        )
     }
 }
 
@@ -583,7 +632,12 @@ private fun NumberPad(
 }
 
 @Composable
-private fun VictoryOverlay(onPlayAgain: () -> Unit) {
+private fun VictoryOverlay(
+    earnedScore: Int,
+    totalScore: Int,
+    totalWins: Int,
+    onPlayAgain: () -> Unit
+) {
     val confettiColors = remember {
         listOf(
             Color(0xFF7FB3D5),
@@ -663,6 +717,15 @@ private fun VictoryOverlay(onPlayAgain: () -> Unit) {
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = SudokuPalette.TextFixed
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = "本局 +$earnedScore 分 · 已赢 $totalWins 关 · 总分 $totalScore",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = SudokuPalette.TextNote
                 )
 
                 Spacer(modifier = Modifier.height(20.dp))

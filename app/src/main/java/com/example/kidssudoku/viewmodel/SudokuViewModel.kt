@@ -32,7 +32,10 @@ data class SudokuUiState(
     val conflictIndices: Set<Int> = emptySet(),
     val canUndo: Boolean = false,
     val isLoading: Boolean = true,
-    val isSolved: Boolean = false
+    val isSolved: Boolean = false,
+    val currentLevel: Int = 1,
+    val totalWins: Int = 0,
+    val totalScore: Int = 0
 )
 
 class SudokuViewModel(application: Application) : AndroidViewModel(application) {
@@ -61,6 +64,7 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
         undoStack.clear()
 
         val targetConfig = GridConfig.of(size)
+        val winsForSize = getWinCount(size)
         _uiState.update {
             it.copy(
                 config = targetConfig,
@@ -70,13 +74,15 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
                 conflictIndices = emptySet(),
                 canUndo = false,
                 isLoading = true,
-                isSolved = false
+                isSolved = false,
+                currentLevel = winsForSize + 1,
+                totalWins = getTotalWins(),
+                totalScore = getTotalScore()
             )
         }
 
         generationJob = viewModelScope.launch {
-            val wins = getWinCount(size)
-            val targetHoles = (targetConfig.holesToDig + wins).coerceAtMost(targetConfig.maxHolesToDig)
+            val targetHoles = (targetConfig.holesToDig + winsForSize).coerceAtMost(targetConfig.maxHolesToDig)
             val puzzle = SudokuEngine.generatePuzzle(size, targetHoles)
             _uiState.value = SudokuUiState(
                 config = puzzle.config,
@@ -88,7 +94,10 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
                 conflictIndices = emptySet(),
                 canUndo = false,
                 isLoading = false,
-                isSolved = false
+                isSolved = false,
+                currentLevel = winsForSize + 1,
+                totalWins = getTotalWins(),
+                totalScore = getTotalScore()
             )
             saveCurrentGame()
         }
@@ -149,7 +158,7 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
             val conflicts = SudokuEngine.findConflicts(state.config, newCells)
             val solved = SudokuEngine.isSolved(state.config, newCells)
             if (solved && !state.isSolved) {
-                incrementWinCount(state.config.size)
+                recordWin(state.config.size)
             }
 
             _uiState.update {
@@ -157,7 +166,9 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
                     cells = newCells,
                     conflictIndices = conflicts,
                     canUndo = undoStack.isNotEmpty(),
-                    isSolved = solved
+                    isSolved = solved,
+                    totalWins = getTotalWins(),
+                    totalScore = getTotalScore()
                 )
             }
             saveCurrentGame()
@@ -226,7 +237,7 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
         val conflicts = SudokuEngine.findConflicts(state.config, newCells)
         val solved = SudokuEngine.isSolved(state.config, newCells)
         if (solved && !state.isSolved) {
-            incrementWinCount(state.config.size)
+            recordWin(state.config.size)
         }
 
         _uiState.update {
@@ -235,7 +246,9 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
                 selectedIndex = targetIndex,
                 hintedIndex = targetIndex,
                 conflictIndices = conflicts,
-                isSolved = solved
+                isSolved = solved,
+                totalWins = getTotalWins(),
+                totalScore = getTotalScore()
             )
         }
         saveCurrentGame()
@@ -318,6 +331,7 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
             put("cells", cellsJson)
             put("solution", JSONArray(state.solution))
             put("isSolved", state.isSolved)
+            put("level", state.currentLevel)
         }
         prefs.edit().putString(KEY_SAVED_STATE, json.toString()).apply()
     }
@@ -354,6 +368,8 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
             val solved = json.optBoolean("isSolved", false) &&
                 SudokuEngine.isSolved(config, restoredCells)
 
+            val level = json.optInt("level", getWinCount(size) + 1)
+
             _uiState.value = SudokuUiState(
                 config = config,
                 cells = restoredCells,
@@ -364,7 +380,10 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
                 conflictIndices = conflicts,
                 canUndo = false,
                 isLoading = false,
-                isSolved = solved
+                isSolved = solved,
+                currentLevel = level,
+                totalWins = getTotalWins(),
+                totalScore = getTotalScore()
             )
             true
         } catch (_: Exception) {
@@ -375,15 +394,29 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
     private fun getWinCount(size: Int): Int =
         prefs.getInt("$KEY_WIN_COUNT_PREFIX$size", 0)
 
-    private fun incrementWinCount(size: Int) {
-        val next = getWinCount(size) + 1
-        prefs.edit().putInt("$KEY_WIN_COUNT_PREFIX$size", next).apply()
+    private fun getTotalWins(): Int =
+        prefs.getInt(KEY_TOTAL_WINS, 0)
+
+    private fun getTotalScore(): Int =
+        prefs.getInt(KEY_TOTAL_SCORE, 0)
+
+    private fun recordWin(size: Int) {
+        val nextSizeWins = getWinCount(size) + 1
+        val nextTotalWins = getTotalWins() + 1
+        val nextTotalScore = getTotalScore() + size * 10
+        prefs.edit()
+            .putInt("$KEY_WIN_COUNT_PREFIX$size", nextSizeWins)
+            .putInt(KEY_TOTAL_WINS, nextTotalWins)
+            .putInt(KEY_TOTAL_SCORE, nextTotalScore)
+            .apply()
     }
 
     companion object {
         private const val PREFS_NAME = "kids_sudoku_prefs"
         private const val KEY_SAVED_STATE = "saved_game_v2"
         private const val KEY_WIN_COUNT_PREFIX = "win_count_"
+        private const val KEY_TOTAL_WINS = "total_wins"
+        private const val KEY_TOTAL_SCORE = "total_score"
         private const val MAX_UNDO_HISTORY = 120
     }
 }
