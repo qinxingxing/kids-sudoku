@@ -39,6 +39,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Refresh
@@ -112,7 +114,9 @@ fun SudokuScreen(viewModel: SudokuViewModel) {
         ) {
             TopControlBar(
                 selectedSize = uiState.config.size,
+                isSoundEnabled = uiState.isSoundEnabled,
                 onSelectSize = { size -> viewModel.startNewGame(size) },
+                onToggleSound = { viewModel.toggleSound() },
                 onNewGame = { viewModel.startNewGame(uiState.config.size) }
             )
 
@@ -220,7 +224,9 @@ private fun StatsStrip(
 @Composable
 private fun TopControlBar(
     selectedSize: Int,
+    isSoundEnabled: Boolean,
     onSelectSize: (Int) -> Unit,
+    onToggleSound: () -> Unit,
     onNewGame: () -> Unit
 ) {
     Row(
@@ -229,14 +235,14 @@ private fun TopControlBar(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             GridConfig.ALL_SIZES.forEach { size ->
                 val selected = size == selectedSize
                 Box(
                     modifier = Modifier
-                        .size(width = 38.dp, height = 34.dp)
+                        .size(width = 35.dp, height = 34.dp)
                         .clip(RoundedCornerShape(17.dp))
                         .background(
                             if (selected) SudokuPalette.AccentChip else SudokuPalette.ChipIdle
@@ -254,19 +260,40 @@ private fun TopControlBar(
             }
         }
 
-        IconButton(
-            onClick = onNewGame,
-            colors = IconButtonDefaults.iconButtonColors(
-                containerColor = SudokuPalette.ChipIdle,
-                contentColor = SudokuPalette.TextFixed
-            ),
-            modifier = Modifier.size(38.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Refresh,
-                contentDescription = "新游戏",
-                modifier = Modifier.size(20.dp)
-            )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            IconButton(
+                onClick = onToggleSound,
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = SudokuPalette.ChipIdle,
+                    contentColor = SudokuPalette.TextFixed
+                ),
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = if (isSoundEnabled) {
+                        Icons.AutoMirrored.Rounded.VolumeUp
+                    } else {
+                        Icons.AutoMirrored.Rounded.VolumeOff
+                    },
+                    contentDescription = if (isSoundEnabled) "关闭音效" else "开启音效",
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+
+            IconButton(
+                onClick = onNewGame,
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = SudokuPalette.ChipIdle,
+                    contentColor = SudokuPalette.TextFixed
+                ),
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "新游戏",
+                    modifier = Modifier.size(19.dp)
+                )
+            }
         }
     }
 }

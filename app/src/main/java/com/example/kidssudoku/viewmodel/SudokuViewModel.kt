@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.kidssudoku.audio.SoundEffects
 import com.example.kidssudoku.engine.GridConfig
 import com.example.kidssudoku.engine.SudokuCell
 import com.example.kidssudoku.engine.SudokuEngine
@@ -33,6 +34,7 @@ data class SudokuUiState(
     val canUndo: Boolean = false,
     val isLoading: Boolean = true,
     val isSolved: Boolean = false,
+    val isSoundEnabled: Boolean = true,
     val currentLevel: Int = 1,
     val totalWins: Int = 0,
     val totalScore: Int = 0
@@ -41,8 +43,11 @@ data class SudokuUiState(
 class SudokuViewModel(application: Application) : AndroidViewModel(application) {
 
     private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val soundEffects = SoundEffects().apply {
+        enabled = prefs.getBoolean(KEY_SOUND_ENABLED, true)
+    }
 
-    private val _uiState = MutableStateFlow(SudokuUiState())
+    private val _uiState = MutableStateFlow(SudokuUiState(isSoundEnabled = soundEffects.enabled))
     val uiState: StateFlow<SudokuUiState> = _uiState.asStateFlow()
 
     private val undoStack = mutableListOf<HistorySnapshot>()
@@ -59,6 +64,7 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
      * 切换尺寸或开始新游戏
      */
     fun startNewGame(size: Int = _uiState.value.config.size) {
+        soundEffects.playTap()
         generationJob?.cancel()
         hintAnimJob?.cancel()
         undoStack.clear()
@@ -95,6 +101,7 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
                 canUndo = false,
                 isLoading = false,
                 isSolved = false,
+                isSoundEnabled = soundEffects.enabled,
                 currentLevel = winsForSize + 1,
                 totalWins = getTotalWins(),
                 totalScore = getTotalScore()
@@ -106,13 +113,23 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
     fun selectCell(index: Int) {
         val state = _uiState.value
         if (state.isLoading || state.isSolved) return
+        soundEffects.playTap()
         _uiState.update { it.copy(selectedIndex = index) }
     }
 
     fun toggleNoteMode() {
         val state = _uiState.value
         if (state.isLoading || state.isSolved) return
+        soundEffects.playTap()
         _uiState.update { it.copy(isNoteMode = !it.isNoteMode) }
+    }
+
+    fun toggleSound() {
+        val next = !soundEffects.enabled
+        soundEffects.enabled = next
+        prefs.edit().putBoolean(KEY_SOUND_ENABLED, next).apply()
+        _uiState.update { it.copy(isSoundEnabled = next) }
+        if (next) soundEffects.playTap()
     }
 
     /**
@@ -130,6 +147,7 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
         if (state.isNoteMode) {
             if (targetCell.value != 0) return
 
+            soundEffects.playNote()
             pushUndoSnapshot(state)
             val newNotes = targetCell.notes.toMutableSet().apply {
                 if (contains(number)) remove(number) else add(number)
@@ -159,6 +177,9 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
             val solved = SudokuEngine.isSolved(state.config, newCells)
             if (solved && !state.isSolved) {
                 recordWin(state.config.size)
+                soundEffects.playVictory()
+            } else {
+                soundEffects.playInput()
             }
 
             _uiState.update {
@@ -188,6 +209,7 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
         if (cell.isFixed) return
         if (cell.value == 0 && cell.notes.isEmpty()) return
 
+        soundEffects.playErase()
         pushUndoSnapshot(state)
         val newCells = state.cells.toMutableList().apply {
             this[idx] = cell.copy(value = 0, notes = emptySet())
@@ -238,6 +260,9 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
         val solved = SudokuEngine.isSolved(state.config, newCells)
         if (solved && !state.isSolved) {
             recordWin(state.config.size)
+            soundEffects.playVictory()
+        } else {
+            soundEffects.playHint()
         }
 
         _uiState.update {
@@ -269,6 +294,7 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
         val state = _uiState.value
         if (state.isLoading || state.isSolved || undoStack.isEmpty()) return
 
+        soundEffects.playErase()
         val snapshot = undoStack.removeAt(undoStack.lastIndex)
         val conflicts = SudokuEngine.findConflicts(state.config, snapshot.cells)
 
@@ -381,6 +407,7 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
                 canUndo = false,
                 isLoading = false,
                 isSolved = solved,
+                isSoundEnabled = soundEffects.enabled,
                 currentLevel = level,
                 totalWins = getTotalWins(),
                 totalScore = getTotalScore()
@@ -411,12 +438,18 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
             .apply()
     }
 
+    override fun onCleared() {
+        super.onCleared()
+        soundEffects.release()
+    }
+
     companion object {
         private const val PREFS_NAME = "kids_sudoku_prefs"
         private const val KEY_SAVED_STATE = "saved_game_v2"
         private const val KEY_WIN_COUNT_PREFIX = "win_count_"
         private const val KEY_TOTAL_WINS = "total_wins"
         private const val KEY_TOTAL_SCORE = "total_score"
+        private const val KEY_SOUND_ENABLED = "sound_enabled"
         private const val MAX_UNDO_HISTORY = 120
     }
 }
